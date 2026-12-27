@@ -4,9 +4,14 @@
 set -e
 
 PKGNAME="aw88399-hda-dkms"
-VERSION="${1:-1.0}"
+VERSION="${1:-1.0.2}"
 ARCH="all"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+firmware="$SCRIPT_DIR/firmware/aw88399_acf.bin"
+if [ ! -f "$firmware" ] || [ ! -s "$firmware" ]; then
+    echo "ERROR: package requires firmware/aw88399_acf.bin" >&2
+    exit 1
+fi
 BUILD_DIR="$(mktemp -d)"
 PKG_DIR="$BUILD_DIR/${PKGNAME}_${VERSION}"
 
@@ -47,9 +52,7 @@ find "$DKMS_DST" \( -name '*.o' -o -name '*.ko' -o -name '*.mod' \
 sed -i "s/PACKAGE_VERSION=.*/PACKAGE_VERSION=\"${VERSION}\"/" "$DKMS_DST/dkms.conf"
 
 # --- Firmware ---
-if [ -f "$SCRIPT_DIR/firmware/aw88399_acf.bin" ]; then
-    cp "$SCRIPT_DIR/firmware/aw88399_acf.bin" "$PKG_DIR/lib/firmware/"
-fi
+cp "$firmware" "$PKG_DIR/lib/firmware/"
 
 # --- modprobe config ---
 cat > "$PKG_DIR/etc/modprobe.d/aw88399-hda.conf" << 'EOF'
@@ -68,7 +71,8 @@ monitor.alsa.rules = [
   {
     matches = [
       {
-        node.name = "~alsa_output.pci-*-platform-skl_hda_dsp_generic.*"
+        # WirePlumber uses a regular expression after '~', not a shell glob.
+        node.name = "~^alsa_output[.]pci-.*-platform-skl_hda_dsp_generic[.]HiFi__Speaker__sink$"
       }
     ]
     actions = {
@@ -125,20 +129,20 @@ DKMS_VERSION="#VERSION#"
 # Register and build DKMS module
 if [ -x /usr/sbin/dkms ]; then
     dkms add -m "$DKMS_NAME" -v "$DKMS_VERSION" 2>/dev/null || true
-    dkms build -m "$DKMS_NAME" -v "$DKMS_VERSION" || true
-    dkms install -m "$DKMS_NAME" -v "$DKMS_VERSION" --force || true
+    dkms build -m "$DKMS_NAME" -v "$DKMS_VERSION" --force
+    dkms install -m "$DKMS_NAME" -v "$DKMS_VERSION" --force
 fi
 
 # Update grub if available
 if command -v update-grub &>/dev/null; then
-    update-grub 2>/dev/null || true
+    update-grub
 fi
 
 # Update initramfs for all installed kernels
 if command -v update-initramfs &>/dev/null; then
-    update-initramfs -u -k all 2>/dev/null || true
+    update-initramfs -u -k all
 elif command -v dracut &>/dev/null; then
-    dracut --force 2>/dev/null || true
+    dracut --force
 fi
 
 echo ""

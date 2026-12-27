@@ -2879,7 +2879,13 @@ static const struct component_master_ops comp_master_ops = {
 static void comp_generic_playback_hook(struct hda_pcm_stream *hinfo, struct hda_codec *cdc,
 				       struct snd_pcm_substream *sub, int action)
 {
-	struct alc_spec *spec = cdc->spec;
+	struct alc_spec *spec;
+
+	/* A missing codec must never turn an optional speaker fixup into a boot Oops. */
+	if (WARN_ON_ONCE(!cdc))
+		return;
+
+	spec = cdc->spec;
 
 	hda_component_manager_playback_hook(&spec->comps, action);
 }
@@ -2977,6 +2983,27 @@ static void aw88399_fixup_i2c_two(struct hda_codec *cdc, const struct hda_fixup 
 static void alc287_fixup_legion_16iax_aw88399(struct hda_codec *codec,
 				const struct hda_fixup *fix, int action)
 {
+	/*
+	 * Pin 0x17 defaults to DAC 0x06 on these machines, but that DAC has no
+	 * output amplifier and therefore cannot follow Speaker Playback Volume.
+	 * Make the bass speaker share the main speaker's DAC 0x02.
+	 */
+	static const hda_nid_t conn[] = { 0x02 };
+	struct alc_spec *spec = codec->spec;
+	struct hda_pcm *pcm;
+
+	switch (action) {
+	case HDA_FIXUP_ACT_PRE_PROBE:
+		snd_hda_override_conn_list(codec, 0x17, ARRAY_SIZE(conn), conn);
+		break;
+	case HDA_FIXUP_ACT_BUILD:
+		/* Both speaker pairs use the same two channels. */
+		spec->gen.multiout.max_channels = 2;
+		pcm = spec->gen.pcm_rec[0];
+		if (pcm)
+			pcm->stream[SNDRV_PCM_STREAM_PLAYBACK].channels_max = 2;
+		break;
+	}
 }
 
 static void cs35l41_fixup_i2c_two(struct hda_codec *cdc, const struct hda_fixup *fix, int action)
