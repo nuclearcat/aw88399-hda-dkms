@@ -2986,13 +2986,24 @@ static void alc287_fixup_legion_16iax_aw88399(struct hda_codec *codec,
 	/*
 	 * Pin 0x17 defaults to DAC 0x06 on these machines, but that DAC has no
 	 * output amplifier and therefore cannot follow Speaker Playback Volume.
-	 * Route both speaker pins through DAC 0x02 so the desktop volume control
-	 * attenuates the complete internal-speaker path, including the AW88399s.
+	 * Make the bass speaker share the main speaker's DAC 0x02.
 	 */
 	static const hda_nid_t conn[] = { 0x02 };
+	struct alc_spec *spec = codec->spec;
+	struct hda_pcm *pcm;
 
-	if (action == HDA_FIXUP_ACT_PRE_PROBE)
+	switch (action) {
+	case HDA_FIXUP_ACT_PRE_PROBE:
 		snd_hda_override_conn_list(codec, 0x17, ARRAY_SIZE(conn), conn);
+		break;
+	case HDA_FIXUP_ACT_BUILD:
+		/* Both speaker pairs use the same two channels. */
+		spec->gen.multiout.max_channels = 2;
+		pcm = spec->gen.pcm_rec[0];
+		if (pcm)
+			pcm->stream[SNDRV_PCM_STREAM_PLAYBACK].channels_max = 2;
+		break;
+	}
 }
 
 static void cs35l41_fixup_i2c_two(struct hda_codec *cdc, const struct hda_fixup *fix, int action)

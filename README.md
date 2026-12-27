@@ -55,8 +55,10 @@ The previous WirePlumber rule used `pci-*`, which did not match the inspected
 node `alsa_output.pci-0000_80_1f.3-platform-skl_hda_dsp_generic.HiFi__Speaker__sink`.
 Consequently, its intended `api.alsa.period-size = 2048` and
 `api.alsa.headroom = 8192` overrides were absent from the live node.
-Both installation scripts now use
-`~alsa_output[.]pci-.*-platform-skl_hda_dsp_generic[.].*`.
+Both installation scripts target the internal speaker sink with
+`~^alsa_output[.]pci-.*-platform-skl_hda_dsp_generic[.]HiFi__Speaker__sink$`.
+This leaves separate headphone and HDMI nodes unchanged. Check the node
+name with `wpctl inspect @DEFAULT_AUDIO_SINK@` if your audio profile differs.
 WirePlumber's [ALSA rules](https://pipewire.pages.freedesktop.org/wireplumber/daemon/configuration/alsa.html)
 use regular-expression matching after `~`, so a variable PCI address needs
 `.*`. Editing this checkout does not update the already installed configuration.
@@ -71,6 +73,10 @@ internal-microphone routing remains unverified. Do not assume that installing
 this speaker driver also installs an internal-microphone fix.
 
 ## Quick Install (new installations)
+
+The package build requires a nonempty `firmware/aw88399_acf.bin`.
+The source installer can also reuse an existing `/lib/firmware/aw88399_acf.bin`
+when the bundled file is missing or empty.
 
 For an existing 1.0.1 installation where other kernels must remain untouched,
 use the current-kernel upgrade procedure below instead.
@@ -101,9 +107,11 @@ sudo ./install.sh 7.0.0-31-generic
 
 ## Upgrading only the current kernel from 1.0.1 to 1.0.2
 
-Version **1.0.2** contains the corrected WirePlumber node-matching rule and
-updated compatibility documentation. The kernel driver C code and amplifier
-firmware are unchanged from 1.0.1.
+The original **1.0.2** package contained the corrected WirePlumber rule
+and updated documentation. This checkout also limits Legion analog playback
+to stereo, following [the upstream ALSA fix](https://github.com/torvalds/linux/commit/5801c193b4f703e25130f5a15bada5dca8f4a09d).
+The two speaker pairs share one stereo signal. A four-channel stream can
+leave the front pair silent.
 
 The release package's extracted source was built successfully for both
 `7.0.0-31-generic` and `7.0.0-30-generic` (all six modules, including MODPOST).

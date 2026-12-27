@@ -33,13 +33,21 @@ MODULES=(
 )
 
 # Validate the complete module set before changing the running system.
+if ! command -v modinfo >/dev/null; then
+    echo "Install kmod to inspect the kernel modules with modinfo." >&2
+    exit 1
+fi
+
 for ko in "${MODULES[@]}"; do
     if [ ! -f "$ko" ]; then
         echo "ERROR: $(basename "$ko") not found - run 'make' first"
         exit 1
     fi
 
-    VERMAGIC="$(modinfo -F vermagic "$ko")"
+    if ! VERMAGIC="$(modinfo -F vermagic "$ko")"; then
+        echo "Cannot read vermagic from $ko" >&2
+        exit 1
+    fi
     case "$VERMAGIC" in
         "$KVER "*) ;;
         *)
@@ -51,7 +59,11 @@ for ko in "${MODULES[@]}"; do
     esac
 done
 
-if ! modinfo -F firmware "$SCRIPT_DIR/snd-soc-aw88399.ko" | grep -Fxq aw88399_acf.bin; then
+if ! fw_names="$(modinfo -F firmware "$SCRIPT_DIR/snd-soc-aw88399.ko")"; then
+    echo "ERROR: cannot inspect snd-soc-aw88399.ko firmware metadata" >&2
+    exit 1
+fi
+if ! grep -Fxq aw88399_acf.bin <<<"$fw_names"; then
     echo "ERROR: snd-soc-aw88399.ko does not declare aw88399_acf.bin"
     echo "Refusing to create an initramfs that cannot initialize the amplifiers"
     exit 1
@@ -59,13 +71,16 @@ fi
 
 # Step 1: Install firmware
 echo "[1/5] Installing firmware..."
-if [ -f "$SCRIPT_DIR/firmware/aw88399_acf.bin" ]; then
-    cp "$SCRIPT_DIR/firmware/aw88399_acf.bin" /lib/firmware/
-    echo "  Installed /lib/firmware/aw88399_acf.bin"
+bundled_fw="$SCRIPT_DIR/firmware/aw88399_acf.bin"
+installed_fw="/lib/firmware/aw88399_acf.bin"
+if [ -f "$bundled_fw" ] && [ -s "$bundled_fw" ]; then
+    cp "$bundled_fw" "$installed_fw"
+    echo "  Installed $installed_fw"
+elif [ -f "$installed_fw" ] && [ -s "$installed_fw" ]; then
+    echo "  Using existing $installed_fw"
 else
-    echo "  WARNING: firmware/aw88399_acf.bin not found!"
-    echo "  You need to extract it from Windows drivers."
-    echo "  Place it at /lib/firmware/aw88399_acf.bin"
+    echo "A nonempty aw88399_acf.bin is required in firmware/ or /lib/firmware/." >&2
+    exit 1
 fi
 
 # Step 2: Install modules
@@ -105,7 +120,7 @@ monitor.alsa.rules = [
     matches = [
       {
         # WirePlumber uses a regular expression after '~', not a shell glob.
-        node.name = "~alsa_output[.]pci-.*-platform-skl_hda_dsp_generic[.].*"
+        node.name = "~^alsa_output[.]pci-.*-platform-skl_hda_dsp_generic[.]HiFi__Speaker__sink$"
       }
     ]
     actions = {

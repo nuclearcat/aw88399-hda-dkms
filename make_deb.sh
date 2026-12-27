@@ -7,6 +7,11 @@ PKGNAME="aw88399-hda-dkms"
 VERSION="${1:-1.0.2}"
 ARCH="all"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+firmware="$SCRIPT_DIR/firmware/aw88399_acf.bin"
+if [ ! -f "$firmware" ] || [ ! -s "$firmware" ]; then
+    echo "ERROR: package requires firmware/aw88399_acf.bin" >&2
+    exit 1
+fi
 BUILD_DIR="$(mktemp -d)"
 PKG_DIR="$BUILD_DIR/${PKGNAME}_${VERSION}"
 
@@ -47,9 +52,7 @@ find "$DKMS_DST" \( -name '*.o' -o -name '*.ko' -o -name '*.mod' \
 sed -i "s/PACKAGE_VERSION=.*/PACKAGE_VERSION=\"${VERSION}\"/" "$DKMS_DST/dkms.conf"
 
 # --- Firmware ---
-if [ -f "$SCRIPT_DIR/firmware/aw88399_acf.bin" ]; then
-    cp "$SCRIPT_DIR/firmware/aw88399_acf.bin" "$PKG_DIR/lib/firmware/"
-fi
+cp "$firmware" "$PKG_DIR/lib/firmware/"
 
 # --- modprobe config ---
 cat > "$PKG_DIR/etc/modprobe.d/aw88399-hda.conf" << 'EOF'
@@ -69,7 +72,7 @@ monitor.alsa.rules = [
     matches = [
       {
         # WirePlumber uses a regular expression after '~', not a shell glob.
-        node.name = "~alsa_output[.]pci-.*-platform-skl_hda_dsp_generic[.].*"
+        node.name = "~^alsa_output[.]pci-.*-platform-skl_hda_dsp_generic[.]HiFi__Speaker__sink$"
       }
     ]
     actions = {
